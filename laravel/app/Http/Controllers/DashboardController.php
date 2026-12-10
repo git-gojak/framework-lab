@@ -1,3 +1,4 @@
+
 <?php
 
 namespace App\Http\Controllers;
@@ -31,6 +32,7 @@ class DashboardController extends Controller
         $units = collect();
         $activities = collect();
         $schedules = collect();
+
         $conditions = [
             'Baik' => ['computers' => 0, 'printers' => 0],
             'Perlu Perhatian' => ['computers' => 0, 'printers' => 0],
@@ -38,191 +40,200 @@ class DashboardController extends Controller
             'Belum Ada Data Kondisi' => ['computers' => 0, 'printers' => 0],
         ];
 
+        // Periksa koneksi secara terpisah agar kegagalan query
+        // tidak keliru dilaporkan sebagai database terputus.
         try {
             DB::connection()->getPdo();
             $connected = true;
+        } catch (Throwable $exception) {
+            $error = config('app.debug')
+                ? $exception->getMessage()
+                : 'Tidak dapat terhubung ke database Neon.';
+        }
 
-            $year = now()->year;
+        if ($connected) {
+            try {
+                $year = now()->year;
 
-            $computers = DB::table('computers')
-                ->whereNull('archived_at')
-                ->whereRaw("LOWER(COALESCE(status, '')) <> 'arsip'")
-                ->get([
-                    'id', 'tahun', 'komputer', 'merek',
-                    'model', 'serial', 'pengguna',
-                ]);
+                // Hanya gunakan view publik untuk identitas perangkat.
+                $computers = DB::table('computers_public_data')
+                    ->get([
+                        'id',
+                        'tahun',
+                        'merek',
+                        'model',
+                        'pengguna',
+                    ]);
 
-            $printers = DB::table('printers')
-                ->whereNull('archived_at')
-                ->whereRaw("LOWER(COALESCE(status, '')) <> 'arsip'")
-                ->get([
-                    'id', 'ftp', 'unit', 'merek',
-                    'model', 'serial',
-                ]);
+                $printers = DB::table('printers_public_data')
+                    ->get([
+                        'id',
+                        'ftp',
+                        'unit',
+                    ]);
 
-            $stats['computers'] = $computers->count();
-            $stats['computers_new'] = $computers
-                ->where('tahun', $year)->count();
+                $stats['computers'] = $computers->count();
+                $stats['computers_new'] = $computers
+                    ->where('tahun', $year)
+                    ->count();
 
-            $stats['computers_archived'] = DB::table('computers')
-                ->where(function ($query) {
-                    $query->whereNotNull('archived_at')
-                        ->orWhereRaw("LOWER(COALESCE(status, '')) = 'arsip'");
-                })->count();
+                // Hitungan arsip tidak mengambil atau menampilkan identitas.
+                $stats['computers_archived'] = DB::table('computers')
+                    ->where(function ($query) {
+                        $query->whereNotNull('archived_at')
+                            ->orWhereRaw("LOWER(COALESCE(status, '')) = 'arsip'");
+                    })
+                    ->count();
 
-            $stats['printers'] = $printers->count();
-            $stats['printers_new'] = $printers->filter(function ($printer) use ($year) {
-                return $printer->ftp
-                    && Carbon::parse($printer->ftp)->year === $year;
-            })->count();
+                $stats['printers'] = $printers->count();
+                $stats['printers_new'] = $printers->filter(
+                    fn ($printer) => $printer->ftp
+                        && Carbon::parse($printer->ftp)->year === $year
+                )->count();
 
-            $stats['printers_archived'] = DB::table('printers')
-                ->where(function ($query) {
-                    $query->whereNotNull('archived_at')
-                        ->orWhereRaw("LOWER(COALESCE(status, '')) = 'arsip'");
-                })->count();
+                $stats['printers_archived'] = DB::table('printers')
+                    ->where(function ($query) {
+                        $query->whereNotNull('archived_at')
+                            ->orWhereRaw("LOWER(COALESCE(status, '')) = 'arsip'");
+                    })
+                    ->count();
 
-            $stats['maintenance'] = DB::table('maintenance')->count();
-            $stats['care'] = DB::table('maintenance')
-                ->whereRaw("LOWER(kegiatan) = 'perawatan'")->count();
-            $stats['repair'] = DB::table('maintenance')
-                ->whereRaw("LOWER(kegiatan) = 'perbaikan'")->count();
+                $stats['maintenance'] = DB::table('maintenance')->count();
+                $stats['care'] = DB::table('maintenance')
+                    ->whereRaw("LOWER(kegiatan) = 'perawatan'")
+                    ->count();
+                $stats['repair'] = DB::table('maintenance')
+                    ->whereRaw("LOWER(kegiatan) = 'perbaikan'")
+                    ->count();
 
-            // Monitoring perangkat per unit.
-            $unitData = [];
+                // Monitoring unit. Nama pengguna pada view sudah dimasking.
+                $unitData = [];
 
-            foreach ($computers as $computer) {
-                $unit = trim(explode('-', (string) $computer->pengguna, 2)[0]);
-                $unit = $unit !== '' ? mb_strtoupper($unit) : 'TANPA UNIT';
+                foreach ($computers as $computer) {
+                    $unit = trim(explode('-', (string) $computer->pengguna, 2)[0]);
+                    $unit = $unit !== '' ? mb_strtoupper($unit) : 'TANPA UNIT';
 
-                $unitData[$unit] ??= [
-                    'name' => $unit,
-                    'computers' => 0,
-                    'printers' => 0,
-                ];
+                    $unitData[$unit] ??= [
+                        'name' => $unit,
+                        'computers' => 0,
+                        'printers' => 0,
+                    ];
 
-                $unitData[$unit]['computers']++;
-            }
+                    $unitData[$unit]['computers']++;
+                }
 
-            foreach ($printers as $printer) {
-                $unit = trim((string) $printer->unit);
-                $unit = $unit !== '' ? mb_strtoupper($unit) : 'TANPA UNIT';
+                foreach ($printers as $printer) {
+                    $unit = trim((string) $printer->unit);
+                    $unit = $unit !== '' ? mb_strtoupper($unit) : 'TANPA UNIT';
 
-                $unitData[$unit] ??= [
-                    'name' => $unit,
-                    'computers' => 0,
-                    'printers' => 0,
-                ];
+                    $unitData[$unit] ??= [
+                        'name' => $unit,
+                        'computers' => 0,
+                        'printers' => 0,
+                    ];
 
-                $unitData[$unit]['printers']++;
-            }
+                    $unitData[$unit]['printers']++;
+                }
 
-            $units = collect(array_values($unitData))
-                ->sortBy('name')
-                ->values();
+                $units = collect(array_values($unitData))
+                    ->sortBy('name')
+                    ->values();
 
-            // Ambil riwayat maintenance beserta identitas perangkat.
-            $maintenanceRows = DB::table('maintenance as m')
-                ->leftJoin('computers as c', 'c.id', '=', 'm.computer_id')
-                ->leftJoin('printers as p', 'p.id', '=', 'm.printer_id')
-                ->selectRaw("
-                    m.id,
-                    m.computer_id,
-                    m.printer_id,
-                    m.tanggal,
-                    m.kegiatan,
-                    m.kondisi,
-                    m.jadwal,
-                    m.created_at,
-                    CASE
-                        WHEN m.computer_id IS NOT NULL THEN 'Komputer'
-                        WHEN m.printer_id IS NOT NULL THEN 'Printer'
-                        ELSE COALESCE(m.jenis_aset, 'Perangkat')
-                    END AS jenis_aset,
-                    COALESCE(
-                        c.komputer_public, c.komputer,
-                        p.model, m.nama_aset_public, m.nama_aset,
-                        'Perangkat'
-                    ) AS nama_perangkat,
-                    COALESCE(
-                        c.merek, p.merek, '-'
-                    ) AS merek,
-                    COALESCE(
-                        c.model, p.model, '-'
-                    ) AS model,
-                    COALESCE(
-                        c.serial_public, c.serial,
-                        p.serial_public, p.serial,
-                        m.serial_public, m.serial, '-'
-                    ) AS serial
-                ")
-                ->orderByDesc('m.tanggal')
-                ->orderByDesc('m.created_at')
-                ->get();
+                // Riwayat maintenance hanya dari view publik.
+                // Tidak ada JOIN ke tabel mentah dan tidak ada fallback
+                // ke nama atau serial asli.
+                $maintenanceRows = DB::table('maintenance_public_data')
+                    ->orderByRaw('tanggal DESC NULLS LAST')
+                    ->orderByDesc('created_at')
+                    ->get([
+                        'id',
+                        'computer_id',
+                        'printer_id',
+                        'tanggal',
+                        'jenis_aset',
+                        'nama_aset',
+                        'serial',
+                        'kegiatan',
+                        'kondisi',
+                        'jadwal',
+                        'created_at',
+                    ])
+                    ->map(function ($row) {
+                        $row->nama_perangkat = $row->nama_aset ?: 'Perangkat';
+                        $row->merek = '';
+                        $row->model = '';
 
-            $activities = $maintenanceRows->take(25)->values();
+                        return $row;
+                    });
 
-            // Jadwal: hanya satu jadwal per perangkat,
-            // berdasarkan catatan Perawatan terbaru.
-            $latestCare = $maintenanceRows
-                ->filter(fn ($row) => strtolower((string) $row->kegiatan) === 'perawatan')
-                ->unique(function ($row) {
+                $activities = $maintenanceRows
+                    ->take(25)
+                    ->values();
+
+                // Jadwal terbaru untuk setiap perangkat.
+                $latestCare = $maintenanceRows
+                    ->filter(
+                        fn ($row) => mb_strtolower((string) $row->kegiatan)
+                            === 'perawatan'
+                    )
+                    ->unique(function ($row) {
+                        return $row->computer_id
+                            ? 'computer-'.$row->computer_id
+                            : ($row->printer_id
+                                ? 'printer-'.$row->printer_id
+                                : 'asset-'.$row->serial);
+                    })
+                    ->filter(fn ($row) => !empty($row->jadwal))
+                    ->map(function ($row) {
+                        $date = Carbon::parse($row->jadwal)->startOfDay();
+
+                        $row->schedule_status = $date->isBefore(now()->startOfDay())
+                            ? 'overdue'
+                            : ($date->lte(now()->addDays(30)->startOfDay())
+                                ? 'soon'
+                                : 'upcoming');
+
+                        return $row;
+                    });
+
+                $schedules = $latestCare
+                    ->sortBy('jadwal')
+                    ->values();
+
+                // Kondisi maintenance terakhir per perangkat.
+                $latestByDevice = $maintenanceRows->unique(function ($row) {
                     return $row->computer_id
                         ? 'computer-'.$row->computer_id
                         : ($row->printer_id
                             ? 'printer-'.$row->printer_id
                             : 'asset-'.$row->serial);
-                })
-                ->filter(fn ($row) => !empty($row->jadwal))
-                ->map(function ($row) {
-                    $row->schedule_status = Carbon::parse($row->jadwal)->startOfDay()
-                        ->isBefore(now()->startOfDay())
-                            ? 'overdue'
-                            : (Carbon::parse($row->jadwal)->startOfDay()
-                                ->lte(now()->addDays(30)->startOfDay())
-                                    ? 'soon'
-                                    : 'upcoming');
-
-                    return $row;
                 });
 
-            $schedules = $latestCare
-                ->sortBy('jadwal')
-                ->values();
+                $conditionMap = [];
 
-            // Kondisi terakhir untuk setiap perangkat aktif.
-            $latestByDevice = $maintenanceRows->unique(function ($row) {
-                return $row->computer_id
-                    ? 'computer-'.$row->computer_id
-                    : ($row->printer_id
-                        ? 'printer-'.$row->printer_id
-                        : 'asset-'.$row->serial);
-            });
-
-            $conditionMap = [];
-
-            foreach ($latestByDevice as $row) {
-                if ($row->computer_id) {
-                    $conditionMap['computer-'.$row->computer_id] = $row->kondisi;
-                } elseif ($row->printer_id) {
-                    $conditionMap['printer-'.$row->printer_id] = $row->kondisi;
+                foreach ($latestByDevice as $row) {
+                    if ($row->computer_id) {
+                        $conditionMap['computer-'.$row->computer_id] = $row->kondisi;
+                    } elseif ($row->printer_id) {
+                        $conditionMap['printer-'.$row->printer_id] = $row->kondisi;
+                    }
                 }
-            }
 
-            foreach ($computers as $computer) {
-                $condition = $conditionMap['computer-'.$computer->id] ?? null;
-                $this->countCondition($conditions, 'computers', $condition);
-            }
+                foreach ($computers as $computer) {
+                    $condition = $conditionMap['computer-'.$computer->id] ?? null;
+                    $this->countCondition($conditions, 'computers', $condition);
+                }
 
-            foreach ($printers as $printer) {
-                $condition = $conditionMap['printer-'.$printer->id] ?? null;
-                $this->countCondition($conditions, 'printers', $condition);
+                foreach ($printers as $printer) {
+                    $condition = $conditionMap['printer-'.$printer->id] ?? null;
+                    $this->countCondition($conditions, 'printers', $condition);
+                }
+            } catch (Throwable $exception) {
+                // Koneksi tetap ditandai aktif. Yang gagal adalah pemuatan data.
+                $error = config('app.debug')
+                    ? $exception->getMessage()
+                    : 'Data Dashboard gagal dimuat. Periksa struktur view dan query database.';
             }
-        } catch (Throwable $exception) {
-            $connected = false;
-            $error = config('app.debug')
-                ? $exception->getMessage()
-                : 'Data Dashboard belum dapat dimuat. Periksa koneksi database.';
         }
 
         $activitiesPage = $this->paginateCollection(
@@ -261,7 +272,10 @@ class DashboardController extends Controller
         }
 
         $matched = collect(['Baik', 'Perlu Perhatian', 'Rusak'])
-            ->first(fn ($value) => mb_strtolower($value) === mb_strtolower($condition));
+            ->first(
+                fn ($value) => mb_strtolower($value)
+                    === mb_strtolower($condition)
+            );
 
         if ($matched) {
             $conditions[$matched][$type]++;
@@ -270,31 +284,28 @@ class DashboardController extends Controller
         }
     }
 
+    private function paginateCollection(
+        Collection $items,
+        Request $request,
+        string $pageName
+    ): LengthAwarePaginator {
+        $perPage = 5;
 
-private function paginateCollection(
-    Collection $items,
-    Request $request,
-    string $pageName
-): LengthAwarePaginator {
-    $perPage = 5;
+        $page = max(
+            1,
+            LengthAwarePaginator::resolveCurrentPage($pageName)
+        );
 
-    $page = max(
-        1,
-        LengthAwarePaginator::resolveCurrentPage($pageName)
-    );
-
-    return new LengthAwarePaginator(
-        $items->slice(($page - 1) * $perPage, $perPage)->values(),
-        $items->count(),
-        $perPage,
-        $page,
-        [
-            // Gunakan path relatif agar tetap di domain Codespaces.
-            'path' => $request->getPathInfo(),
-            'query' => $request->query(),
-            'pageName' => $pageName,
-        ]
-    );
-}
- 
+        return new LengthAwarePaginator(
+            $items->slice(($page - 1) * $perPage, $perPage)->values(),
+            $items->count(),
+            $perPage,
+            $page,
+            [
+                'path' => $request->getPathInfo(),
+                'query' => $request->query(),
+                'pageName' => $pageName,
+            ]
+        );
+    }
 }
