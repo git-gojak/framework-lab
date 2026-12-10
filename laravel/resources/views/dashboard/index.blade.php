@@ -122,8 +122,7 @@
                         </div>
                         <div class="activity-info">
                             <strong>{{ $activity->nama_perangkat }}</strong>
-                            <span>{{ $activity->merek }} {{ $activity->model }}</span>
-                            <small>{{ $activity->serial }}</small>
+                            <small>{{ $activity->serial ?: '-' }}</small>
                             <div class="activity-meta">
                                 <span class="type-chip">{{ $activity->kegiatan }}</span>
                                 <span>{{ $activity->kondisi ?: 'Kondisi belum dicatat' }}</span>
