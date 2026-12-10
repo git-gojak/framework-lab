@@ -1,7 +1,6 @@
 
 @import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 @import "tailwindcss";
-@import "../../../design-system/design-tokens.css";
 
 @source "../**/*.blade.php";
 @source "../**/*.js";
