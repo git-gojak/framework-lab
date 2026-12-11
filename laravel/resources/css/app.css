@@ -606,7 +606,14 @@ a {
     width: 5px;
     height: 5px;
     border-radius: 50%;
+}
+
+.connection-dot.is-connected {
     background: var(--success);
+}
+
+.connection-dot.is-disconnected {
+    background: var(--danger);
 }
 
 .dashboard-grid {
