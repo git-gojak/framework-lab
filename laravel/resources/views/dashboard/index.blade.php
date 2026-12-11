@@ -194,7 +194,7 @@
                 </div>
             @endforeach
         </div>
-        @endif
+        
     </section>
 
     <section class="panel condition-panel">
