@@ -242,17 +242,11 @@ class DashboardController extends Controller
             'activity_page'
         );
 
-        $schedulesPage = $this->paginateCollection(
-            $schedules,
-            $request,
-            'schedule_page'
-        );
-
         return view('dashboard.index', [
             'stats' => $stats,
             'units' => $units,
             'activities' => $activitiesPage,
-            'schedules' => $schedulesPage,
+            'schedules' => $schedules,
             'conditions' => $conditions,
             'connected' => $connected,
             'error' => $error,
