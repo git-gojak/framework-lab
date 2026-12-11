@@ -176,8 +176,7 @@
                     <h3 class="{{ $group[1] }}">{{ $group[0] }}</h3>
 
                     @php
-                        $groupItems = $schedules->getCollection()
-                            ->where('schedule_status', $key);
+                        $groupItems = $schedules->where('schedule_status', $key);
                     @endphp
 
                     @forelse($groupItems as $item)
@@ -196,7 +195,7 @@
             @endforeach
         </div>
 
-        @if($schedules->hasPages())
+        
             <nav class="pagination">
                 @if($schedules->onFirstPage())
                     <span class="page-disabled">Sebelumnya</span>
