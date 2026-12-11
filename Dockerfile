@@ -10,7 +10,7 @@ COPY laravel/ ./
 RUN npm run build
 
 
-FROM php:8.3-apache
+FROM php:8.4-apache
 
 RUN apt-get update && apt-get install -y \
     libpq-dev \
@@ -50,7 +50,8 @@ RUN composer install \
 
 COPY --from=assets /app/public/build ./public/build
 
-RUN sed -ri \'s!/var/www/html!/var/www/html/public!g' \/etc/apache2/sites-available/000-default.conf
+RUN sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf
+
 RUN sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
 
 CMD ["bash", "-lc", "sed -i \"s/Listen 80/Listen ${PORT:-10000}/\" /etc/apache2/ports.conf && sed -i \"s/<VirtualHost \\*:80>/<VirtualHost *:${PORT:-10000}>/\" /etc/apache2/sites-available/000-default.conf && apache2-foreground"]
