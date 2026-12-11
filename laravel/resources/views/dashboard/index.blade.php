@@ -182,7 +182,7 @@
                     @forelse($groupItems as $item)
                         <div class="schedule-item">
                             <strong>{{ $item->nama_perangkat }}</strong>
-                            <span>{{ $item->merek }} {{ $item->model }}</span>
+                            
                             <small>{{ $item->serial }}</small>
                             <time>
                                 {{ \Carbon\Carbon::parse($item->jadwal)->format('d M Y') }}
@@ -194,23 +194,6 @@
                 </div>
             @endforeach
         </div>
-
-        
-            <nav class="pagination">
-                @if($schedules->onFirstPage())
-                    <span class="page-disabled">Sebelumnya</span>
-                @else
-                    <a href="{{ $schedules->previousPageUrl() }}">Sebelumnya</a>
-                @endif
-
-                <span>Halaman {{ $schedules->currentPage() }} / {{ $schedules->lastPage() }}</span>
-
-                @if($schedules->hasMorePages())
-                    <a href="{{ $schedules->nextPageUrl() }}">Berikutnya</a>
-                @else
-                    <span class="page-disabled">Berikutnya</span>
-                @endif
-            </nav>
         @endif
     </section>
 
