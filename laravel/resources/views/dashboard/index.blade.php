@@ -74,7 +74,8 @@
             </strong>
             <div class="connection-detail">
                 <span>PostgreSQL</span>
-                <span class="connection-dot"></span>
+                
+                <span class="connection-dot {{ $connected ? 'is-connected' : 'is-disconnected' }}"></span>
                 <span>Neon</span>
             </div>
         </article>
